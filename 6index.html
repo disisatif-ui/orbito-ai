@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Orbito AI</title>
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+<style>
+body {
+  margin: 0;
+  font-family: 'Segoe UI', sans-serif;
+  background: linear-gradient(-45deg, #ff9a9e, #fad0c4, #fad390, #a18cd1);
+  background-size: 400% 400%;
+  animation: gradientBG 15s ease infinite;
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+}
+@keyframes gradientBG {
+  0% { background-position: 0% 50% }
+  50% { background-position: 100% 50% }
+  100% { background-position: 0% 50% }
+}
+#sidebar {
+  width: 260px;
+  background: rgba(0,0,0,0.9);
+  color: white;
+  display: flex;
+  flex-direction: column;
+  padding: 15px;
+  box-sizing: border-box;
+  height: 100vh;
+  flex-shrink: 0;
+}
+#logo { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; }
+#logo img { width: 28px; height: 28px; }
+#logo h2 { margin:0; font-size:1.5rem; font-weight:bold; }
+#sidebar button {
+  background: none; border: none; color:white; font-size:1rem; text-align:left;
+  padding: 10px; border-radius:8px; cursor:pointer; display:flex; align-items:center; gap:8px;
+  transition:0.3s;
+}
+#sidebar button:hover{ background: rgba(255,255,255,0.1); }
+#history{ margin-top:20px; flex-grow:1; overflow-y:auto; }
+#history div{ padding:8px; border-radius:6px; cursor:pointer; transition:0.3s; }
+#history div:hover{ background: rgba(255,255,255,0.1); }
+
+#chat-area{ flex-grow:1; display:flex; flex-direction:column; height:100vh; }
+#messages{ flex-grow:1; padding:20px; overflow-y:auto; display:flex; flex-direction:column; gap:10px; }
+.message{ max-width:70%; padding:12px 16px; border-radius:15px; line-height:1.4; word-wrap:break-word; }
+.message.user{ align-self:flex-end; background:#34c759; color:white; }
+.message.ai{ align-self:flex-start; background:rgba(0,0,0,0.6); color:white; }
+
+#input-bar{ display:flex; align-items:center; padding:15px; background: rgba(0,0,0,0.7);}
+#query{ flex-grow:1; padding:12px; border:none; border-radius:25px; outline:none; font-size:16px; }
+#input-bar button{ border:none; cursor:pointer; background:none; font-size:1.8rem; color:#fff; margin-left:10px; transition:0.3s; }
+#input-bar button:hover{ color:#34c759; }
+
+#modal{ display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); color:white; z-index:9999; justify-content:center; align-items:center; }
+#modal-content{ background:#111; padding:20px; border-radius:12px; width:90%; max-width:500px; max-height:80%; overflow-y:auto; display:flex; flex-direction:column; gap:10px; }
+#modal-content h3{ margin:0; display:flex; justify-content:space-between; align-items:center; }
+#modal-content input{ padding:8px; border-radius:6px; border:none; outline:none; font-size:14px; }
+#modal-list div{ padding:8px; border-radius:6px; cursor:pointer; }
+#modal-list div:hover{ background: rgba(255,255,255,0.1); }
+
+#camera-preview{ display:none; max-width:300px; border-radius:12px; margin-top:10px; }
+#capture-btn{ display:none; padding:6px 12px; margin-top:6px; border:none; border-radius:6px; cursor:pointer; background:#34c759; color:white; }
+</style>
+</head>
+<body>
+
+<div id="sidebar">
+  <div id="logo"><img src="saturn-logo.png" alt="Orbito Logo"><h2>Orbito</h2></div>
+  <button id="new-chat"><span class="material-icons">add_circle</span> New Chat</button>
+  <button id="search-chats-btn"><span class="material-icons">search</span></button>
+  <button id="library-btn"><span class="material-icons">menu_book</span></button>
+  <h3 style="margin-top:20px;font-size:1.1rem;">Chat History</h3>
+  <div id="history"></div>
+</div>
+
+<div id="chat-area">
+  <div id="messages">
+    <div class="message ai">👋 Hello! I’m Orbito AI. Ask me anything!</div>
+  </div>
+  <div id="input-bar">
+    <input type="text" id="query" placeholder="Talk to Orbito..." autocomplete="off">
+    <button id="mic-btn"><span class="material-icons">mic</span></button>
+    <button id="camera-btn"><span class="material-icons">photo_camera</span></button>
+    <button id="gallery-btn"><span class="material-icons">photo_library</span></button>
+    <input type="file" id="gallery-input" accept="image/*" style="display:none">
+  </div>
+  <video id="camera-preview" autoplay></video>
+  <button id="capture-btn">Capture</button>
+</div>
+
+<div id="modal">
+  <div id="modal-content">
+    <h3 id="modal-title"><span></span>
+      <button id="modal-close" style="background:none;border:none;color:#fff;font-size:1.5rem;cursor:pointer;">&times;</button>
+    </h3>
+    <input type="text" id="modal-search" placeholder="Search chats...">
+    <div id="modal-list"></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+<script>
+const OPENAI_API_KEY = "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"; // Replace with your OpenAI key
+let messages=[{role:"system",content:"You are Orbito AI, a futuristic, witty, and helpful assistant."}];
+let chatHistory=JSON.parse(localStorage.getItem("orbitoHistory")||"[]");
+
+function renderHistory(){
+  const historyDiv=document.getElementById("history");
+  historyDiv.innerHTML="";
+  chatHistory.forEach((chat,i)=>{
+    const div=document.createElement("div");
+    div.innerText=chat.title||`Chat ${i+1}`;
+    div.onclick=()=>loadChat(i);
+    historyDiv.appendChild(div);
+  });
+}
+renderHistory();
+
+async function askAI(query){
+    try{
+        messages.push({role:"user",content:query});
+        const payload={model:"gpt-4o-mini",messages:messages,max_tokens:500,temperature:0.7};
+        const response=await axios.post("https://api.openai.com/v1/chat/completions",payload,
+          { headers:{ "Content-Type":"application/json","Authorization":"Bearer "+OPENAI_API_KEY } });
+        const answer=response.data.choices[0].message.content;
+        messages.push({role:"assistant",content:answer});
+        addMessage(answer,"ai");
+    } catch(e){ console.error(e); addMessage("⚠️ Error: Could not get response from Orbito.","ai"); }
+}
+
+function addMessage(text,sender){
+  const msgDiv=document.createElement("div");
+  msgDiv.className=`message ${sender}`;
+  msgDiv.innerText=text;
+  document.getElementById("messages").appendChild(msgDiv);
+  document.getElementById("messages").scrollTop=document.getElementById("messages").scrollHeight;
+}
+
+document.getElementById("query").addEventListener("keypress", e=>{
+  if(e.key==="Enter") { const q=document.getElementById("query"); if(q.value.trim()) { addMessage(q.value,"user"); askAI(q.value); q.value=""; } }
+});
+
+document.getElementById("new-chat").addEventListener("click",()=>{
+  if(messages.length>1){ chatHistory.push({title:messages[1]?.content.slice(0,20)+"...",data:messages}); localStorage.setItem("orbitoHistory",JSON.stringify(chatHistory)); renderHistory();}
+  messages=[{role:"system",content:"You are Orbito AI, a futuristic, witty, and helpful assistant."}];
+  document.getElementById("messages").innerHTML='<div class="message ai">👋 Hello! I’m Orbito AI. Ask me anything!</div>';
+});
+
+function loadChat(index){ messages=chatHistory[index].data; document.getElementById("messages").innerHTML=""; messages.forEach(m=>{ if(m.role==="user") addMessage(m.content,"user"); if(m.role==="assistant") addMessage(m.content,"ai"); }); }
+
+// ===== Camera & Gallery Toggle =====
+const cameraBtn=document.getElementById("camera-btn");
+const galleryBtn=document.getElementById("gallery-btn");
+const galleryInput=document.getElementById("gallery-input");
+const cameraPreview=document.getElementById("camera-preview");
+const captureBtn=document.getElementById("capture-btn");
+let stream=null;
+
+galleryBtn.addEventListener("click",()=>galleryInput.click());
+galleryInput.addEventListener("change", ()=>{
+    const file=galleryInput.files[0];
+    if(file){ const reader=new FileReader(); reader.onload=e=>addImageToChat(e.target.result); reader.readAsDataURL(file);}
+});
+
+cameraBtn.addEventListener("click", async ()=>{
+    if(cameraPreview.style.display==="block"){
+        // Camera is open → close it
+        stream.getTracks().forEach(track=>track.stop());
+        cameraPreview.style.display="none";
+        captureBtn.style.display="none";
+        stream=null;
+    } else{
+        if(navigator.mediaDevices && navigator.mediaDevices.getUserMedia){
+            try{
+                stream=await navigator.mediaDevices.getUserMedia({video:true});
+                cameraPreview.srcObject=stream;
+                cameraPreview.style.display="block";
+                captureBtn.style.display="inline-block";
+            } catch(e){ alert("Cannot access camera. Please check permissions."); }
+        } else{ alert("Camera not supported on this device."); }
+    }
+});
+
+captureBtn.addEventListener("click", ()=>{
+    const canvas=document.createElement("canvas");
+    canvas.width=cameraPreview.videoWidth; canvas.height=cameraPreview.videoHeight;
+    canvas.getContext("2d").drawImage(cameraPreview,0,0);
+    const dataUrl=canvas.toDataURL("image/png");
+    addImageToChat(dataUrl);
+    stream.getTracks().forEach(track=>track.stop());
+    cameraPreview.style.display="none"; captureBtn.style.display="none"; stream=null;
+});
+
+function addImageToChat(src){
+    const img=document.createElement("img");
+    img.src=src; img.style.maxWidth="200px"; img.style.borderRadius="12px";
+    addMessage("","user");
+    document.getElementById("messages").lastChild.appendChild(img);
+}
+
+// ===== Modal =====
+const modal=document.getElementById("modal");
+const modalTitle=document.getElementById("modal-title");
+const modalList=document.getElementById("modal-list");
+const modalClose=document.getElementById("modal-close");
+const modalSearch=document.getElementById("modal-search");
+
+function openModal(title){ modal.style.display="flex"; modalTitle.querySelector("span").innerText=title; modalSearch.value=""; renderModalList(chatHistory);}
+function renderModalList(list){ modalList.innerHTML=""; list.forEach((chat,i)=>{ const div=document.createElement("div"); div.innerText=chat.title||`Chat ${i+1}`; div.onclick=()=>{ loadChat(i); modal.style.display="none"; }; modalList.appendChild(div);});}
+modalSearch.addEventListener("input",()=>{ const filter=modalSearch.value.toLowerCase(); renderModalList(chatHistory.filter(c=>c.title?.toLowerCase().includes(filter))); });
+document.getElementById("search-chats-btn").addEventListener("click",()=>openModal("Search Chats"));
+document.getElementById("library-btn").addEventListener("click",()=>openModal("Library"));
+modalClose.addEventListener("click",()=>{ modal.style.display="none"; });
+
+</script>
+</body>
+</html>
